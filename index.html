@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PondFlow 2027</title>
+<meta name="theme-color" content="#2f9bd8">
+<meta name="description" content="365-day yoga streak tracker. Grow a tadpole into a yoga frog every month of 2027.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PondFlow">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">🪷 PondFlow <b>2027</b></div>
+    <div class="chips">
+      <span class="chip" id="chipStreak" title="Current streak">🔥 0</span>
+      <span class="chip" id="chipDays" title="Days completed">🐸 0/365</span>
+    </div>
+    <button id="btnMenu" class="icon-btn" aria-label="Stats and settings">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
+    </button>
+  </header>
+
+  <section class="hero">
+    <svg id="pond" role="img" aria-label="Animated pond with your yoga frog"></svg>
+    <div class="badge" id="monthBadge"></div>
+  </section>
+
+  <button id="btnLog" class="big"><span class="big-label">Log Today's Yoga</span><span class="big-sub" id="todayInfo"></span></button>
+
+  <section class="ring" id="ring" aria-label="Lily pads for each month of 2027"></section>
+</div>
+
+<!-- Log modal -->
+<div class="modal" id="logModal" hidden>
+  <div class="sheet">
+    <div class="sheet-head"><h2>Log a session 🧘</h2><button class="x" data-close>✕</button></div>
+    <div class="seg" id="modeSeg">
+      <button data-mode="video" class="on">▶️ Video</button>
+      <button data-mode="free">🌿 Own flow</button>
+    </div>
+
+    <div id="videoPanel">
+      <div class="row">
+        <input id="ytInput" type="text" inputmode="url" placeholder="Paste YouTube link or search…" autocomplete="off">
+        <button id="ytGo" class="btn sm">Go</button>
+      </div>
+      <div id="ytStatus" class="hint"></div>
+      <div id="ytResults" class="results"></div>
+      <div id="ytCard" class="vcard" hidden>
+        <img id="ytThumb" alt="">
+        <div class="vmeta"><input id="ytTitle" type="text" placeholder="Video title"><small id="ytAuthor"></small></div>
+      </div>
+    </div>
+
+    <label class="lbl">Minutes</label>
+    <div class="row wrap" id="minChips"></div>
+    <input id="minutes" type="number" min="1" max="600" inputmode="numeric" placeholder="e.g. 25">
+
+    <label class="lbl">Mood</label>
+    <div class="row wrap" id="moodChips"></div>
+
+    <label class="lbl">Poses <small>(tap to tag)</small></label>
+    <div class="row wrap" id="poseChips"></div>
+    <div class="row"><input id="poseCustom" type="text" placeholder="Add a pose…"><button id="poseAdd" class="btn sm ghost">Add</button></div>
+
+    <label class="lbl">Notes</label>
+    <input id="notes" type="text" placeholder="How did it feel? (optional)">
+
+    <details class="more"><summary>📅 Different day?</summary>
+      <input id="logDate" type="date" min="2027-01-01" max="2027-12-31">
+    </details>
+
+    <button id="btnSave" class="big save">Splash it in! 💦</button>
+  </div>
+</div>
+
+<!-- Stats / Settings -->
+<div class="modal full" id="menuModal" hidden>
+  <div class="sheet tall">
+    <div class="sheet-head"><h2 id="menuTitle">Stats</h2><button class="x" data-close>✕</button></div>
+    <div class="tabs" id="tabs">
+      <button data-tab="cal" class="on">📅 Calendar</button>
+      <button data-tab="wrapped">🎁 Wrapped</button>
+      <button data-tab="settings">⚙️ Settings</button>
+    </div>
+    <div id="tabBody" class="tab-body"></div>
+  </div>
+</div>
+
+<!-- Day detail -->
+<div class="modal" id="dayModal" hidden>
+  <div class="sheet"><div class="sheet-head"><h2 id="dayTitle"></h2><button class="x" data-close>✕</button></div>
+  <div id="dayBody"></div></div>
+</div>
+
+<!-- Grand finale -->
+<div class="finale" id="finale" hidden>
+  <div class="finale-inner">
+    <h1>🎆 PONDFLOW 2027 🎆</h1>
+    <p>All 12 frogs are fully grown. What a year of flow!</p>
+    <svg id="finaleSvg" viewBox="0 0 360 360"></svg>
+    <button class="big" id="finaleClose">Ribbit! 🐸</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<canvas id="fxCanvas"></canvas>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
