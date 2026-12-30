@@ -6,7 +6,7 @@ import { frogMarkup, MONTH_COLORS, POSE_LABEL, poseFor, padMarkup, tinyTadpole }
 import * as yt from './youtube.js';
 import * as sync from './sync.js';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const buzz = (p = 12) => navigator.vibrate && navigator.vibrate(p);
@@ -125,7 +125,8 @@ async function lookup() {
     st.textContent = '🔎 Fetching video info…';
     const m = await yt.fetchMeta(q); if (!m) return;
     applyVideo(m);
-    st.innerHTML = m.title ? `Found it! ${m.poses.length ? 'Auto-tagged ' + m.poses.length + ' pose(s) – adjust below.' : 'Tag poses below if you like.'}` : '📴 Couldn\'t load details (offline or blocked) – type the title yourself, the link is saved.';
+    const dur = m.minutes ? `⏱️ ${m.minutes} min${m.exact ? '' : ' (estimated)'} filled in. ` : '⏱️ Couldn\'t read the length – enter minutes. ';
+    st.innerHTML = m.title ? `${dur}${m.poses.length ? 'Auto-tagged ' + m.poses.length + ' pose(s) – adjust below.' : 'Tag poses below if you like.'}` : '📴 Couldn\'t load details (offline or blocked) – type the title yourself, the link is saved.';
   } else if (yt.canSearch()) {
     st.textContent = '🔎 Searching…';
     try {
@@ -141,7 +142,7 @@ async function lookup() {
 function applyVideo(m) {
   draft.video = m; $('#ytCard').hidden = false;
   $('#ytThumb').src = m.thumb; $('#ytTitle').value = m.title; $('#ytAuthor').textContent = m.author || 'YouTube video';
-  if (m.minutes && !$('#minutes').value) $('#minutes').value = m.minutes;
+  if (m.minutes) $('#minutes').value = m.minutes;   // always use the video's length
   (m.poses || []).forEach(p => draft.poses.add(p));
   drawChips();
 }

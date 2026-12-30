@@ -33,6 +33,9 @@ input{font-family:inherit;color:var(--ink)}
 .big .rip{position:absolute;border-radius:50%;background:rgba(255,255,255,.65);transform:scale(0);animation:rippleB .6s ease-out forwards;pointer-events:none}
 .big.save{background:linear-gradient(180deg,#7be495,#3fbf6a 70%,#2a9a52);color:#063d1b;box-shadow:0 7px 0 #1d7a3f,0 12px 18px rgba(63,191,106,.4);margin-top:16px;animation:none;font-size:20px}
 .big.save:active{box-shadow:0 2px 0 #1d7a3f}
+.sheet-head.sticky{position:sticky;top:-16px;z-index:5;background:#f7fcff;margin:-16px -16px 0;padding:12px 16px;gap:10px;box-shadow:0 4px 10px rgba(18,66,94,.08)}
+.sheet-head.sticky h2{flex:none}
+.sheet-head.sticky .big.save{flex:1;width:auto;margin:0;padding:10px 12px;font-size:16px;border-radius:16px;box-shadow:0 5px 0 #1d7a3f;animation:idle 2.6s ease-in-out infinite}
 
 .ring{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .pad-cell{background:rgba(255,255,255,.65);border-radius:16px;padding:2px 0 5px;display:flex;flex-direction:column;align-items:center;transition:transform .12s}

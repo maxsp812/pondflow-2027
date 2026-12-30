@@ -1,5 +1,5 @@
 // PondFlow 2027 service worker. Bump VERSION on every deploy to force clients to refresh.
-const VERSION = 'pondflow-2027-v1.0.0';
+const VERSION = 'pondflow-2027-v1.1.0';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.json', './firebaseConfig.js',
   './js/app.js', './js/store.js', './js/stats.js', './js/frog.js', './js/pond.js',
