@@ -9,7 +9,7 @@ import { quoteForDay } from './quotes.js';
 import * as atmo from './atmosphere.js';
 import { playWeekly, playMonthly, playFinale } from './celebrations.js';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const buzz = (p = 12) => navigator.vibrate && navigator.vibrate(p);
@@ -352,8 +352,9 @@ function renderSettings(body) {
   <div class="card"><h3>🌦️ Living weather</h3>
     <div class="status" id="wxStatus">${store.settings().weatherOptIn ? (liveWeather ? `🌍 Live: ${liveWeather.label}${liveWeather.temp != null ? ' · ' + liveWeather.temp + '°C' : ''}` : '🌍 Live weather enabled (waiting for location)') : `🍃 Seasonal default: ${atmo.fallbackWeather(shownMonth, atmo.timeOfDay()).label}`}</div>
     <button class="btn ghost block" id="btnWeather">${store.settings().weatherOptIn ? 'Disable live weather' : 'Enable live local weather (Open-Meteo)'}</button></div>
-  <div class="card"><h3>🧪 Test date</h3><div class="hint">Preview the pond before 1 Jan 2027 (or time-travel to test growth). Leave empty for the real date. Logged data stays — remove test sessions in the calendar.</div>
-    <input type="date" id="testDate" value="${esc(store.settings().testDate)}" min="2027-01-01" max="2027-12-31"></div>
+  <div class="card"><h3>🧪 Test date</h3><div class="hint">Preview the pond before 1 Jan 2027 (or time-travel to test growth). Logged data stays — remove test sessions in the calendar.</div>
+    <input type="date" id="testDate" value="${esc(store.settings().testDate)}" min="2027-01-01" max="2027-12-31">
+    <button class="btn ${store.settings().testDate ? '' : 'ghost'} block" id="btnResetDate" ${store.settings().testDate ? '' : 'disabled'}>🔄 Restore to real current date (${store.realToday()})</button></div>
   <p class="hint" style="text-align:center">PondFlow 2027 · v${APP_VERSION} · Today is ${store.today()}</p></div>`;
   sync.onChange(st => { const e = $('#syncStatus'); if (!e) return; const M = { unconfigured: '⚪ Local only', connecting: '🟡 Connecting…', syncing: '🟡 Syncing…', synced: '🟢 Synced', offline: '🟠 Offline – will sync later', signedout: '⚪ Signed out', error: '🔴 Error' };
     e.className = 'status ' + (st.status === 'synced' ? 'ok' : st.status === 'error' ? 'bad' : ''); e.textContent = `${M[st.status] || st.status}${st.email ? ' · ' + st.email : st.status === 'synced' ? ' · anonymous' : ''}${st.error ? ' — ' + st.error : ''}`; });
@@ -370,6 +371,7 @@ function renderSettings(body) {
   $('#btnImport').onclick = () => $('#fileImport').click();
   $('#fileImport').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const n = store.importJSON(await f.text()); render(); $('#bkStatus').className = 'status ok'; $('#bkStatus').textContent = `✅ Imported ${n} new/updated session(s).`; } catch (err) { $('#bkStatus').className = 'status bad'; $('#bkStatus').textContent = '❌ ' + err.message; } e.target.value = ''; };
   $('#testDate').onchange = e => { store.setSetting('testDate', e.target.value); render(); renderTab(); toast(e.target.value ? '🧪 Test date: ' + e.target.value : 'Back to the real date'); };
+  $('#btnResetDate').onclick = () => { store.setSetting('testDate', ''); render(); renderTab(); toast('🕒 Restored to real date: ' + store.realToday()); };
   $('#btnWeather').onclick = async () => {
     const next = !store.settings().weatherOptIn;
     store.setSetting('weatherOptIn', next);
