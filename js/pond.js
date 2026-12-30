@@ -6,13 +6,23 @@ const PADX = 255, PADY = 132; // current month's lily pad
 
 const SCENE = `
 <defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fdcff"/><stop offset="1" stop-color="#fff3d1"/></linearGradient>
-  <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe0ff"/><stop offset=".5" stop-color="#2f9bd8"/><stop offset="1" stop-color="#1a5fa8"/></linearGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop id="sky0" offset="0" stop-color="#9fdcff"/><stop id="sky1" offset="1" stop-color="#fff3d1"/></linearGradient>
+  <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop id="wat0" offset="0" stop-color="#7fe0ff"/><stop id="wat1" offset=".5" stop-color="#2f9bd8"/><stop id="wat2" offset="1" stop-color="#1a5fa8"/></linearGradient>
   <radialGradient id="sun"><stop offset="0" stop-color="#fff7b0"/><stop offset="1" stop-color="#ffc83d"/></radialGradient>
 </defs>
 <rect width="360" height="${SURF + 2}" fill="url(#sky)"/>
-<circle class="sunglow" cx="66" cy="44" r="40" fill="#fff3a0" opacity=".45"/>
-<circle cx="66" cy="44" r="24" fill="url(#sun)"/>
+<g id="stars" opacity="0" fill="#fff">
+  <circle cx="35" cy="24" r="1.3"/><circle cx="110" cy="18" r="1.6"/><circle cx="145" cy="48" r="1.1"/><circle cx="215" cy="22" r="1.5"/><circle cx="275" cy="34" r="1.2"/><circle cx="325" cy="18" r="1.7"/><circle cx="185" cy="64" r="1.1"/><circle cx="90" cy="72" r="1.2"/>
+</g>
+<g id="sunGroup">
+  <circle class="sunglow" cx="66" cy="44" r="40" fill="#fff3a0" opacity=".45"/>
+  <circle cx="66" cy="44" r="24" fill="url(#sun)"/>
+</g>
+<g id="moonGroup" opacity="0">
+  <circle cx="66" cy="44" r="28" fill="#bfeaff" opacity=".2"/>
+  <circle cx="66" cy="44" r="17" fill="#fff9d6"/>
+  <circle cx="72" cy="40" r="14" fill="#182b57"/>
+</g>
 <g class="cloud" fill="#fff" opacity=".9"><ellipse cx="170" cy="36" rx="30" ry="10"/><ellipse cx="190" cy="30" rx="20" ry="11"/><ellipse cx="150" cy="32" rx="16" ry="8"/></g>
 <g class="cloud" fill="#fff" opacity=".7" style="animation-duration:55s"><ellipse cx="300" cy="70" rx="24" ry="8"/><ellipse cx="315" cy="65" rx="15" ry="8"/></g>
 <!-- reeds -->
@@ -38,7 +48,8 @@ const SCENE = `
   <g id="flower" opacity="0"><circle cx="-34" cy="-6" r="7" fill="#ff8fb3"/><circle cx="-34" cy="-9" r="4" fill="#ffe27a"/></g>
 </g>
 <g id="crit"></g>
-<g id="fx"></g>`;
+<g id="fx"></g>
+<g id="ambient"></g>`;
 
 const rnd = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
@@ -47,6 +58,7 @@ export class Pond {
   constructor(svg) {
     this.svg = svg; svg.setAttribute('viewBox', '0 0 360 320'); svg.innerHTML = SCENE;
     this.cr = svg.querySelector('#crit'); this.fx = svg.querySelector('#fx'); this.flower = svg.querySelector('#flower');
+    this.amb = svg.querySelector('#ambient'); this.atmo = null; this.ambParts = []; this.at = 0;
     this.cfg = null; this.pulse = 0; this.parts = []; this.bt = 0; this.pos = { x: 180, y: 200 };
     this.t0 = performance.now(); this.last = this.t0; this.lastHop = -1; this.landed = -1; this.sp = 0;
     this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
@@ -62,6 +74,19 @@ export class Pond {
     const old = this.cfg; this.cfg = c;
     if (!old || old.stage !== c.stage || old.color !== c.color || old.pose !== c.pose) this.build();
     this.flower.setAttribute('opacity', c.stage >= 4 ? 1 : 0);
+  }
+
+  setAtmosphere(a) {
+    this.atmo = a;
+    this.svg.querySelector('#sky0').setAttribute('stop-color', a.skyTop);
+    this.svg.querySelector('#sky1').setAttribute('stop-color', a.skyBot);
+    this.svg.querySelector('#wat0').setAttribute('stop-color', a.watTop);
+    this.svg.querySelector('#wat1').setAttribute('stop-color', a.watMid);
+    this.svg.querySelector('#wat2').setAttribute('stop-color', a.watBot);
+    this.svg.querySelector('#stars').setAttribute('opacity', a.stars ? '0.9' : '0');
+    this.svg.querySelector('#sunGroup').setAttribute('opacity', a.sun ? '1' : '0');
+    this.svg.querySelector('#moonGroup').setAttribute('opacity', a.moon ? '1' : '0');
+    this.amb.innerHTML = ''; this.ambParts = [];
   }
 
   build() {
@@ -151,6 +176,59 @@ export class Pond {
       p.e.setAttribute('opacity', Math.max(0, p.life));
     }
     this.parts = this.parts.filter(p => p.life > 0 || (p.e.remove(), false));
+    this.stepAmbient(t, dt);
+  }
+
+  stepAmbient(t, dt) {
+    const kind = this.atmo?.particle;
+    if (!kind || kind === 'none' || kind === 'sunbeams') return;
+    this.at -= dt;
+    if (this.at <= 0 && this.ambParts.length < 22) {
+      this.at = kind === 'rain' ? 0.14 : 0.45;
+      const x = Math.random() * 360, y = kind === 'fireflies' || kind === 'neon' ? 20 + Math.random() * 140 : -8;
+      let e, vx = 0, vy = 22, r = 2.5, life = 1;
+      if (kind === 'rain') {
+        e = el('line', { x1: x, y1: y, x2: x - 2, y2: y + 9, stroke: 'rgba(220,245,255,.7)', 'stroke-width': 1.3 }, this.amb);
+        vx = -16; vy = 170;
+      } else if (kind === 'snow' || kind === 'frost') {
+        r = 1.6 + Math.random() * 2;
+        e = el('circle', { r, fill: kind === 'frost' ? '#dff8ff' : '#fff', opacity: .85 }, this.amb);
+        vx = (Math.random() - .5) * 14; vy = 18 + Math.random() * 16;
+      } else if (kind === 'blossom') {
+        e = el('ellipse', { rx: 3.5, ry: 2, fill: Math.random() < .7 ? '#ffb7d5' : '#ffe5f0', opacity: .9 }, this.amb);
+        vx = 10 + Math.random() * 14; vy = 18 + Math.random() * 14;
+      } else if (kind === 'leaves') {
+        const cols = ['#ff9f1c', '#e63946', '#ffc83d'];
+        e = el('ellipse', { rx: 4, ry: 2.2, fill: cols[Math.floor(Math.random() * 3)], opacity: .9 }, this.amb);
+        vx = (Math.random() - .3) * 20; vy = 20 + Math.random() * 16;
+      } else {
+        const col = kind === 'neon' ? (Math.random() < .5 ? '#00f5d4' : '#ff2a85') : '#ffe66d';
+        e = el('circle', { r: 2.1, fill: col }, this.amb);
+        vx = (Math.random() - .5) * 14; vy = (Math.random() - .5) * 10;
+      }
+      this.ambParts.push({ e, x, y, vx, vy, life, kind, ph: Math.random() * 6 });
+    }
+    for (const p of this.ambParts) {
+      p.x += p.vx * dt + (p.kind === 'snow' || p.kind === 'blossom' || p.kind === 'leaves' ? Math.sin(t * 2 + p.ph) * 10 * dt : 0);
+      p.y += p.vy * dt;
+      if (p.kind === 'rain') {
+        p.e.setAttribute('x1', p.x); p.e.setAttribute('y1', p.y); p.e.setAttribute('x2', p.x - 2); p.e.setAttribute('y2', p.y + 9);
+        if (p.y >= SURF) { p.life = 0; if (Math.random() < 0.45) this.ripple(p.x, SURF + 1); }
+      } else if (p.kind === 'fireflies' || p.kind === 'neon') {
+        p.life -= dt * 0.25;
+        p.e.setAttribute('cx', p.x); p.e.setAttribute('cy', p.y);
+        p.e.setAttribute('opacity', Math.max(0, Math.sin(p.life * Math.PI) * (0.4 + 0.6 * Math.abs(Math.sin(t * 4 + p.ph)))));
+      } else if (p.kind === 'blossom' || p.kind === 'leaves') {
+        p.e.setAttribute('cx', p.x); p.e.setAttribute('cy', p.y);
+        p.e.setAttribute('transform', `rotate(${((t * 70 + p.ph * 40) % 360).toFixed(0)} ${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+        if (p.y > SURF + 6) p.life = 0;
+      } else {
+        p.e.setAttribute('cx', p.x); p.e.setAttribute('cy', p.y);
+        if (p.y > SURF + 6) p.life = 0;
+      }
+      if (p.x < -15 || p.x > 375) p.life = 0;
+    }
+    this.ambParts = this.ambParts.filter(p => p.life > 0 || (p.e.remove(), false));
   }
 
   swim(t, dt, c, pl) {

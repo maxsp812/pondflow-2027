@@ -36,6 +36,24 @@ export const doneMonths = map => Array.from({ length: 12 }, (_, i) => monthCount
 const dn = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
 const ds = n => new Date(n * 864e5).toISOString().slice(0, 10);
 
+/** 1-based day of year (1..365). */
+export function dayOfYear(dateStr) {
+  const m = +dateStr.slice(5, 7), d = +dateStr.slice(8, 10), y = +dateStr.slice(0, 4);
+  const start = Date.UTC(y, 0, 1), cur = Date.UTC(y, m - 1, d);
+  return Math.max(1, Math.min(365, Math.round((cur - start) / 864e5) + 1));
+}
+
+/** Total extra/bonus sessions logged on already-completed 2027 days. */
+export function bonusCount(map) {
+  let extra = 0;
+  for (const d of map.values()) if (d.count > 1) extra += d.count - 1;
+  return extra;
+}
+
+export function effectiveDays(map, rescueActive) {
+  return Math.min(365, map.size + (rescueActive ? bonusCount(map) : 0));
+}
+
 export function streaks(map, today) {
   const days = [...map.keys()].sort();
   let best = 0, run = 0, prev = null;

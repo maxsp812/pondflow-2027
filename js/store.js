@@ -1,7 +1,7 @@
 // Offline-first local store. Every change is written to localStorage immediately.
 const KEY = 'pondflow2027.v1';
 const listeners = new Set();
-const fresh = () => ({ v: 1, sessions: [], settings: { testDate: '' } });
+const fresh = () => ({ v: 1, sessions: [], settings: { testDate: '', theme: 'seasonal', weatherOptIn: false, bonusRescue: false } });
 
 function load() {
   try {

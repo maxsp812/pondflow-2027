@@ -5,8 +5,11 @@ import { confetti } from './confetti.js';
 import { frogMarkup, MONTH_COLORS, POSE_LABEL, poseFor, padMarkup, tinyTadpole } from './frog.js';
 import * as yt from './youtube.js';
 import * as sync from './sync.js';
+import { quoteForDay } from './quotes.js';
+import * as atmo from './atmosphere.js';
+import { playWeekly, playMonthly, playFinale } from './celebrations.js';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const buzz = (p = 12) => navigator.vibrate && navigator.vibrate(p);
@@ -15,7 +18,19 @@ const MINS = [10, 15, 20, 30, 45, 60];
 const CHEERS = ['Ribbit yeah! Day {n} locked in!', 'Splash! Day {n} in the bag! 🐸', 'Leap-tastic! Day {n} done!', 'Lily-pad legend! Day {n}!', "You're hopping hot! Day {n}!", 'Zen frog energy! Day {n} ✔'];
 
 const pond = new Pond($('#pond'));
-let map = new Map(), shownMonth = 0;
+let map = new Map(), shownMonth = 0, liveWeather = null;
+
+function applyAtmosphere() {
+  const theme = store.settings().theme || 'seasonal';
+  const a = atmo.resolveAtmosphere(theme, shownMonth, store.settings().weatherOptIn ? liveWeather : null);
+  pond.setAtmosphere(a);
+  $('#themeBar').innerHTML = atmo.THEMES.map(t => `<button class="${theme === t.id ? 'on' : ''}" data-th="${t.id}">${t.icon} ${t.label}</button>`).join('');
+  return a;
+}
+$('#themeBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-th]'); if (!b) return;
+  store.setSetting('theme', b.dataset.th); buzz(8); applyAtmosphere();
+});
 
 /* ───────── helpers ───────── */
 function toast(msg, ms = 3200) {
@@ -51,9 +66,12 @@ function render(opts = {}) {
   pond.setState({ ...info, color: MONTH_COLORS[shownMonth], pose: poseFor(shownMonth) });
 
   const st = S.streaks(map, today);
+  const rescueOn = !!store.settings().bonusRescue;
+  const effDays = S.effectiveDays(map, rescueOn);
+  const bonusAvail = S.bonusCount(map);
   $('#chipStreak').textContent = `🔥 ${st.cur}`;
-  $('#chipDays').textContent = `🐸 ${map.size}/365`;
-  const dim = S.daysIn(shownMonth), pct = Math.min(100, cnt / S.FROG_DAYS * 100);
+  $('#chipDays').textContent = `🐸 ${effDays}/365`;
+  const pct = Math.min(100, cnt / S.FROG_DAYS * 100);
   $('#monthBadge').innerHTML = `${S.MONTHS[shownMonth]} · ${info.name}<small>${cnt}/${S.FROG_DAYS} days to full frog${cnt >= S.FROG_DAYS ? ' ✅' : ''}</small><div class="bar"><i style="width:${pct}%"></i></div>`;
 
   const td = map.get(today);
@@ -67,6 +85,22 @@ function render(opts = {}) {
     const mid = !d && c > 0 ? `<g transform="translate(40 52) scale(1.1)">${tinyTadpole(MONTH_COLORS[i])}</g>` : '';
     return `<button class="${cls}" data-m="${i}" aria-label="${S.MONTHS[i]} ${c} days"><svg viewBox="0 0 120 90">${padMarkup(i, d)}${mid}</svg><span>${m}</span><em>${d ? '🐸 ✔' : c + '/' + S.FROG_DAYS}</em></button>`;
   }).join('');
+
+  // End-of-year bonus-session rescue (strictly hidden until Dec 31, 2027)
+  const canRescue = today >= `${S.YEAR}-12-31` && map.size < 365 && bonusAvail > 0 && !rescueOn;
+  $('#rescueCard').hidden = !canRescue;
+  if (canRescue) {
+    $('#rescueSub').textContent = `You logged ${bonusAvail} bonus same-day session${bonusAvail === 1 ? '' : 's'} this year. Count them toward 365?`;
+  }
+
+  // Daily seasonal quote + living atmosphere
+  const a = applyAtmosphere();
+  const doy = S.dayOfYear(inYear(today) ? today : `${S.YEAR}-01-01`);
+  const greetMap = { morning: '🌅 Morning Intention', day: '☀️ Daily Flow', evening: '🌇 Evening Unwind', night: '🌙 Moonlit Calm' };
+  $('#quoteGreeting').textContent = greetMap[a.tod] || '🪷 Daily Flow';
+  $('#quoteDay').textContent = `Day ${doy}/365`;
+  $('#quoteText').textContent = `“${quoteForDay(doy)}”`;
+
   if (!opts.silent) checkRollover.last = today;
   return { done };
 }
@@ -170,10 +204,14 @@ $('#btnSave').addEventListener('click', () => {
 function logSession(rec) {
   const before = S.dayMap(store.sessions()), mi = +rec.date.slice(5, 7) - 1;
   const wasNewDay = !before.has(rec.date), cBefore = S.monthCount(before, mi);
-  const allBefore = S.doneMonths(before).every(Boolean);
+  const rescueOn = !!store.settings().bonusRescue;
+  const effBefore = S.effectiveDays(before, rescueOn);
   store.addSession(rec);
-  const after = S.dayMap(store.sessions()), cAfter = S.monthCount(after, mi);
+  const listAfter = store.sessions(), after = S.dayMap(listAfter), cAfter = S.monthCount(after, mi);
+  const effAfter = S.effectiveDays(after, rescueOn);
   const evolved = S.stageInfo(cBefore).stage !== S.stageInfo(cAfter).stage;
+  const monthDone = cBefore < S.FROG_DAYS && cAfter >= S.FROG_DAYS;
+  const stAfter = S.streaks(after, store.today());
   setTimeout(() => {
     render();
     const here = mi === shownMonth, p = pond.clientPos();
@@ -185,27 +223,36 @@ function logSession(rec) {
     if (here) pond.celebrate(evolved);
     confetti.explosion(here ? p.x : innerWidth / 2, here ? p.y : innerHeight / 2, evolved ? 1.6 : 1);
     $('#chipDays').classList.remove('pop'); void $('#chipDays').offsetWidth; $('#chipDays').classList.add('pop');
-    const n = after.size; let msg = CHEERS[Math.floor(Math.random() * CHEERS.length)].replace('{n}', n);
-    if (evolved && cAfter >= S.FROG_DAYS) msg = `🐸 ${S.MONTHS[mi]}'s frog is FULLY GROWN & doing ${POSE_LABEL[poseFor(mi)]}! Day ${n}!`;
+    const n = effAfter; let msg = CHEERS[Math.floor(Math.random() * CHEERS.length)].replace('{n}', n);
+    if (monthDone) msg = `🐸 ${S.MONTHS[mi]}'s frog is FULLY GROWN & doing ${POSE_LABEL[poseFor(mi)]}! Day ${n}!`;
     else if (evolved) msg += `  ✨ ${S.stageInfo(cAfter).name}!`;
     toast(msg, 4200);
-    if (!allBefore && S.doneMonths(after).every(Boolean)) setTimeout(showFinale, 1800);
+
+    if (effBefore < 365 && effAfter >= 365) {
+      setTimeout(() => playFinale(S.wrapped(listAfter, after, store.today()), S.doneMonths(after)), 1400);
+    } else if (monthDone) {
+      setTimeout(() => playMonthly(mi), 1000);
+    } else if (stAfter.cur > 0 && stAfter.cur % 7 === 0) {
+      setTimeout(() => playWeekly(stAfter.cur), 900);
+    }
   }, 250);
 }
 
-/* ───────── finale ───────── */
-function showFinale() {
-  const cx = 180, cy = 180, R = 122;
-  $('#finaleSvg').innerHTML = `<circle cx="180" cy="180" r="48" fill="#ffc83d" opacity=".9"/><text x="180" y="190" font-size="30" font-weight="900" text-anchor="middle" fill="#7a3d00" font-family="system-ui">2027</text>` +
-    MONTH_COLORS.map((c, i) => {
-      const a = (i / 12) * 6.283 - 1.5708, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
-      return `<g transform="translate(${x - 30} ${y - 40}) scale(.5)">${padMarkup(i, true, .75)}</g>`;
-    }).join('');
-  $('#finale').hidden = false; document.body.style.overflow = 'hidden';
-  confetti.fireworks(9000); confetti.explosion(innerWidth / 2, innerHeight / 3, 2); buzz([80, 60, 80, 60, 200]);
-  const iv = setInterval(() => { if ($('#finale').hidden) clearInterval(iv); else confetti.explosion(Math.random() * innerWidth, innerHeight * .3, .6); }, 2500);
-}
-$('#finaleClose').addEventListener('click', () => { $('#finale').hidden = true; document.body.style.overflow = ''; });
+$('#btnRescue').addEventListener('click', () => {
+  store.setSetting('bonusRescue', true);
+  render();
+  const list = store.sessions(), m = S.dayMap(list), eff = S.effectiveDays(m, true);
+  confetti.explosion(innerWidth / 2, innerHeight / 2, 1.5);
+  toast(`🎉 Bonus sessions counted! Total: ${eff}/365`, 4000);
+  if (eff >= 365) setTimeout(() => playFinale(S.wrapped(list, m, store.today()), S.doneMonths(m)), 1200);
+});
+
+// Internal hidden debug hook for automated finale verification (no visible UI button).
+window.__pondFlowDebugFinale = () => {
+  const list = store.sessions(), m = S.dayMap(list);
+  playFinale(S.wrapped(list, m, store.today()), S.doneMonths(m));
+};
+if (location.hash === '#debug-finale') setTimeout(window.__pondFlowDebugFinale, 400);
 
 /* ───────── menu: calendar / wrapped / settings ───────── */
 let tab = 'cal', calMonth = 0;
@@ -269,7 +316,7 @@ function renderWrapped(body) {
   </div>
   <div class="card"><h3>🐸 Frog collection (${done.filter(Boolean).length}/12)</h3>
     <div class="ring" style="grid-template-columns:repeat(6,1fr)">${done.map((d, i) => `<div class="pad-cell ${d ? 'done' : 'fut'}"><svg viewBox="0 0 120 90">${padMarkup(i, d)}</svg><span>${MONTHS_SHORT()[i]}</span><em>${d ? POSE_LABEL[poseFor(i)] : ''}</em></div>`).join('')}</div>
-    ${done.every(Boolean) ? '<button class="btn block" id="replay">🎆 Replay grand finale</button>' : ''}</div>
+    ${S.effectiveDays(map, !!store.settings().bonusRescue) >= 365 ? '<button class="btn block" id="replay">🎆 Replay 365-Day Grand Finale</button>' : ''}</div>
   <div class="card"><h3>🎬 Favourite videos</h3>${w.topVideos.length ? w.topVideos.map(v => `<div class="vrow"><img src="${esc(v.thumb)}" alt=""><div><b>${esc(v.title)}</b><small>${v.plays}× · ${v.minutes} min${v.author ? ' · ' + esc(v.author) : ''}</small></div></div>`).join('') : '<p class="hint">Log a session with a YouTube link and your favourites show up here.</p>'}</div>
   <div class="card"><h3>🧘 Most-practised poses</h3>${w.topPoses.length ? w.topPoses.map(p => `<div class="bar"><span>${esc(p.name)}</span><i style="width:${p.n / maxP * 100}%"></i><em>${p.n}</em></div>`).join('') : '<p class="hint">Tag poses when logging to see them here.</p>'}</div>
   <div class="card"><h3>📈 Minutes by month</h3><div class="mbars">${w.perMonth.map((m, i) => `<div><i style="height:${m / maxM * 100}%"></i>${MONTHS_SHORT()[i][0]}</div>`).join('')}</div></div>
@@ -280,7 +327,7 @@ function renderWrapped(body) {
     <div class="stat-line"><span>Unique videos</span><b>${w.uniqueVideos}</b></div>
     <div class="stat-line"><span>Top mood</span><b>${esc(w.topMood || '—')}</b></div>
     <div class="stat-line"><span>Year progress</span><b>${(w.days / 365 * 100).toFixed(1)}%</b></div></div>`;
-  const r = $('#replay'); if (r) r.onclick = () => { close('#menuModal'); showFinale(); };
+  const r = $('#replay'); if (r) r.onclick = () => { close('#menuModal'); playFinale(w, done); };
 }
 
 function renderSettings(body) {
@@ -302,6 +349,9 @@ function renderSettings(body) {
   <div class="card"><h3>💾 Backup</h3>
     <div class="grid2"><button class="btn" id="btnExport">Export JSON</button><button class="btn ghost" id="btnImport">Import JSON</button></div>
     <input type="file" id="fileImport" accept="application/json,.json" hidden><div class="status" id="bkStatus"></div></div>
+  <div class="card"><h3>🌦️ Living weather</h3>
+    <div class="status" id="wxStatus">${store.settings().weatherOptIn ? (liveWeather ? `🌍 Live: ${liveWeather.label}${liveWeather.temp != null ? ' · ' + liveWeather.temp + '°C' : ''}` : '🌍 Live weather enabled (waiting for location)') : `🍃 Seasonal default: ${atmo.fallbackWeather(shownMonth, atmo.timeOfDay()).label}`}</div>
+    <button class="btn ghost block" id="btnWeather">${store.settings().weatherOptIn ? 'Disable live weather' : 'Enable live local weather (Open-Meteo)'}</button></div>
   <div class="card"><h3>🧪 Test date</h3><div class="hint">Preview the pond before 1 Jan 2027 (or time-travel to test growth). Leave empty for the real date. Logged data stays — remove test sessions in the calendar.</div>
     <input type="date" id="testDate" value="${esc(store.settings().testDate)}" min="2027-01-01" max="2027-12-31"></div>
   <p class="hint" style="text-align:center">PondFlow 2027 · v${APP_VERSION} · Today is ${store.today()}</p></div>`;
@@ -320,6 +370,12 @@ function renderSettings(body) {
   $('#btnImport').onclick = () => $('#fileImport').click();
   $('#fileImport').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const n = store.importJSON(await f.text()); render(); $('#bkStatus').className = 'status ok'; $('#bkStatus').textContent = `✅ Imported ${n} new/updated session(s).`; } catch (err) { $('#bkStatus').className = 'status bad'; $('#bkStatus').textContent = '❌ ' + err.message; } e.target.value = ''; };
   $('#testDate').onchange = e => { store.setSetting('testDate', e.target.value); render(); renderTab(); toast(e.target.value ? '🧪 Test date: ' + e.target.value : 'Back to the real date'); };
+  $('#btnWeather').onclick = async () => {
+    const next = !store.settings().weatherOptIn;
+    store.setSetting('weatherOptIn', next);
+    if (next) { toast('🌍 Checking local weather…', 2000); liveWeather = await atmo.fetchLiveWeather(true); }
+    render(); renderTab();
+  };
   $('#btnUpdate').onclick = checkUpdates; $('#btnForce').onclick = forceRefresh;
   if (deferredInstall) { $('#btnInstall').hidden = false; $('#btnInstall').onclick = async () => { deferredInstall.prompt(); deferredInstall = null; }; }
 }
@@ -350,5 +406,6 @@ async function forceRefresh() {
 store.subscribe(e => { if (e.source === 'remote') { render({ silent: true }); if (!$('#menuModal').hidden) renderTab(); } });
 render();
 sync.init();
+if (store.settings().weatherOptIn) atmo.fetchLiveWeather().then(w => { if (w) { liveWeather = w; applyAtmosphere(); } });
 // Tiny welcome splash so every open feels alive
 setTimeout(() => { const p = pond.clientPos(); pond.celebrate(false); confetti.burst(p.x, p.y, { count: 40, speed: 9 }); }, 500);
